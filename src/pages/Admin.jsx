@@ -1,16 +1,11 @@
 import { useState, useEffect } from "react";
 import api from "../api";
 
-const MOT_DE_PASSE_INITIAL = "Admin123";
-
 export default function Admin() {
   const [connecte, setConnecte] = useState(false);
-  const [mdp, setMdp] = useState("");
+  const [email, setEmail] = useState("");
+  const [motDePasse, setMotDePasse] = useState("");
   const [erreur, setErreur] = useState("");
-  const [motDePasse, setMotDePasse] = useState(MOT_DE_PASSE_INITIAL);
-  const [nouveauMdp, setNouveauMdp] = useState("");
-  const [confirmerMdp, setConfirmerMdp] = useState("");
-  const [showChangerMdp, setShowChangerMdp] = useState(false);
   const [onglet, setOnglet] = useState("optique");
   const [produits, setProduits] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -18,6 +13,14 @@ export default function Admin() {
   const [produitSelectionne, setProduitSelectionne] = useState(null);
   const [form, setForm] = useState({ nom: "", fichier: null, previewUrl: "", categorie: "", type: "image" });
   const [success, setSuccess] = useState("");
+
+  useEffect(() => {
+    const token = localStorage.getItem("token");
+    if (token) {
+      api.defaults.headers.common["Authorization"] = `Bearer ${token}`;
+      setConnecte(true);
+    }
+  }, []);
 
   const chargerProduits = (pole) => {
     setLoading(true);
@@ -33,30 +36,27 @@ export default function Admin() {
     if (connecte) chargerProduits(onglet);
   }, [connecte, onglet]);
 
-  const login = () => {
-    if (mdp === motDePasse) {
+  const login = async () => {
+    try {
+      const res = await api.post("/login", { email, password: motDePasse });
+      localStorage.setItem("token", res.data.token);
+      api.defaults.headers.common["Authorization"] = `Bearer ${res.data.token}`;
       setConnecte(true);
       setErreur("");
-    } else {
-      setErreur("Mot de passe incorrect !");
+    } catch (err) {
+      setErreur("Email ou mot de passe incorrect !");
     }
   };
 
-  const changerMotDePasse = () => {
-    if (nouveauMdp.length < 6) {
-      setErreur("Minimum 6 caractères !");
-      return;
-    }
-    if (nouveauMdp !== confirmerMdp) {
-      setErreur("Les mots de passe ne correspondent pas !");
-      return;
-    }
-    setMotDePasse(nouveauMdp);
-    setNouveauMdp("");
-    setConfirmerMdp("");
-    setShowChangerMdp(false);
-    setErreur("");
-    alert("Mot de passe changé avec succès !");
+  const deconnecter = async () => {
+    try {
+      await api.post("/logout");
+    } catch (err) {}
+    localStorage.removeItem("token");
+    delete api.defaults.headers.common["Authorization"];
+    setConnecte(false);
+    setEmail("");
+    setMotDePasse("");
   };
 
   const supprimerProduit = (id) => {
@@ -160,11 +160,21 @@ export default function Admin() {
           </div>
           <div className="space-y-4">
             <div>
+              <label className="text-blue-200 text-sm font-medium block mb-2">Email</label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="admin@s2m.com"
+                className="w-full bg-white/10 border border-white/20 text-white placeholder-white/40 rounded-xl px-4 py-3 focus:outline-none focus:border-blue-400 transition-all"
+              />
+            </div>
+            <div>
               <label className="text-blue-200 text-sm font-medium block mb-2">Mot de passe</label>
               <input
                 type="password"
-                value={mdp}
-                onChange={(e) => setMdp(e.target.value)}
+                value={motDePasse}
+                onChange={(e) => setMotDePasse(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && login()}
                 placeholder="••••••••"
                 className="w-full bg-white/10 border border-white/20 text-white placeholder-white/40 rounded-xl px-4 py-3 focus:outline-none focus:border-blue-400 transition-all"
@@ -197,51 +207,14 @@ export default function Admin() {
               <p className="text-blue-400 text-xs">Panneau de gestion</p>
             </div>
           </div>
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setShowChangerMdp(!showChangerMdp)}
-              className="bg-blue-600 hover:bg-blue-500 text-white text-xs px-3 py-2 rounded-lg transition-colors"
-            >
-              Changer mot de passe
-            </button>
-            <button
-              onClick={() => setConnecte(false)}
-              className="bg-red-600 hover:bg-red-500 text-white text-xs px-3 py-2 rounded-lg transition-colors"
-            >
-              Déconnexion
-            </button>
-          </div>
+          <button
+            onClick={deconnecter}
+            className="bg-red-600 hover:bg-red-500 text-white text-xs px-3 py-2 rounded-lg transition-colors"
+          >
+            Déconnexion
+          </button>
         </div>
       </header>
-
-      {showChangerMdp && (
-        <div className="bg-blue-50 border-b border-blue-200 px-6 py-4">
-          <div className="max-w-md mx-auto space-y-3">
-            <h3 className="text-slate-800 font-bold">Changer le mot de passe</h3>
-            <input
-              type="password"
-              value={nouveauMdp}
-              onChange={(e) => setNouveauMdp(e.target.value)}
-              placeholder="Nouveau mot de passe"
-              className="w-full border border-slate-200 rounded-xl px-4 py-2 text-sm focus:outline-none focus:border-blue-400"
-            />
-            <input
-              type="password"
-              value={confirmerMdp}
-              onChange={(e) => setConfirmerMdp(e.target.value)}
-              placeholder="Confirmer le mot de passe"
-              className="w-full border border-slate-200 rounded-xl px-4 py-2 text-sm focus:outline-none focus:border-blue-400"
-            />
-            {erreur && <p className="text-red-500 text-sm">{erreur}</p>}
-            <button
-              onClick={changerMotDePasse}
-              className="w-full bg-blue-600 hover:bg-blue-500 text-white font-semibold py-2 rounded-xl text-sm transition-all"
-            >
-              Sauvegarder
-            </button>
-          </div>
-        </div>
-      )}
 
       {success && (
         <div className="bg-green-50 border-b border-green-200 px-6 py-3 text-center">
@@ -250,7 +223,6 @@ export default function Admin() {
       )}
 
       <div className="max-w-7xl mx-auto px-4 py-8">
-
         <div className="flex gap-3 mb-8 flex-wrap">
           {["optique", "design", "prestige"].map((pole) => (
             <button
